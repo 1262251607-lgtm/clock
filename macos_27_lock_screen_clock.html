@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>macOS 27 Lock Screen Clock</title>
+<style>
+  :root {
+    /* Customize defaults here or override via URL parameters! */
+    --text-color: 255, 255, 255;
+    --text-opacity: 0.88;
+    --date-opacity: 0.82;
+    --font-weight: 700;
+    --clock-size: clamp(64px, 24vw, 220px);
+    --date-size: clamp(16px, 4.2vw, 36px);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* Apple San Francisco Display stack */
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .lockscreen-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    animation: wakeEntrance 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  /* Date header above clock (e.g., Thursday, December 10) */
+  .date-display {
+    font-size: var(--date-size);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: rgba(var(--text-color), var(--date-opacity));
+    margin-bottom: 0.06em;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.18);
+    transition: opacity 0.4s ease;
+  }
+
+  /* Main macOS 27 Liquid Glass Time Display */
+  .clock-display {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--clock-size);
+    font-weight: var(--font-weight);
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    /* Translucent Liquid Glass text fill + subtle edge highlight */
+    color: rgba(var(--text-color), var(--text-opacity));
+    text-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.35),
+      0 8px 28px rgba(0, 0, 0, 0.22);
+    filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.12));
+  }
+
+  .digit-slot {
+    display: inline-block;
+    position: relative;
+    overflow: hidden;
+    padding: 0.04em 0.01em;
+  }
+
+  .digit-value {
+    display: inline-block;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, filter 0.45s ease;
+  }
+
+  /* Smooth Apple-style vertical roll + focus blur on digit change */
+  .digit-exit {
+    animation: rollOut 0.45s cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  }
+
+  .digit-enter {
+    animation: rollIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  /* Subtle breathing colon separator */
+  .colon {
+    display: inline-block;
+    transform: translateY(-0.06em);
+    margin: 0 0.02em;
+    animation: colonPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes wakeEntrance {
+    0% {
+      opacity: 0;
+      transform: scale(0.95) translateY(8px);
+      filter: blur(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes rollOut {
+    0% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-38%) scale(0.94);
+      filter: blur(6px);
+    }
+  }
+
+  @keyframes rollIn {
+    0% {
+      opacity: 0;
+      transform: translateY(38%) scale(0.94);
+      filter: blur(6px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes colonPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="lockscreen-container" id="container">
+    <div class="date-display" id="date"></div>
+    <div class="clock-display" id="clock">
+      <span class="digit-slot"><span class="digit-value" id="h1">1</span></span>
+      <span class="digit-slot"><span class="digit-value" id="h2">0</span></span>
+      <span class="colon">:</span>
+      <span class="digit-slot"><span class="digit-value" id="m1">2</span></span>
+      <span class="digit-slot"><span class="digit-value" id="m2">3</span></span>
+      <span class="colon" id="sec-colon" style="display:none;">:</span>
+      <span class="digit-slot" id="s1-slot" style="display:none;"><span class="digit-value" id="s1">0</span></span>
+      <span class="digit-slot" id="s2-slot" style="display:none;"><span class="digit-value" id="s2">0</span></span>
+    </div>
+  </div>
+
+<script>
+  // URL Parameter Customization:
+  // Example: ?opacity=0.65&weight=800&color=0,0,0&date=false&sec=true&h24=true
+  const params = new URLSearchParams(window.location.search);
+  const root = document.documentElement;
+
+  if (params.has('opacity')) {
+    root.style.setProperty('--text-opacity', params.get('opacity'));
+    root.style.setProperty('--date-opacity', Math.min(1, parseFloat(params.get('opacity')) + 0.05));
+  }
+  if (params.has('weight')) {
+    // macOS 27 allows thin (200) to heavy (800) weight customization
+    root.style.setProperty('--font-weight', params.get('weight'));
+  }
+  if (params.has('color')) {
+    // Pass RGB values like "255,255,255" (white) or "20,20,25" (dark)
+    root.style.setProperty('--text-color', params.get('color'));
+  }
+  if (params.get('date') === 'false') {
+    document.getElementById('date').style.display = 'none';
+  }
+  const showSeconds = params.get('sec') === 'true';
+  if (showSeconds) {
+    document.getElementById('sec-colon').style.display = 'inline-block';
+    document.getElementById('s1-slot').style.display = 'inline-block';
+    document.getElementById('s2-slot').style.display = 'inline-block';
+  }
+  const use24Hour = params.get('h24') === 'true';
+
+  function updateDigit(id, newVal) {
+    const el = document.getElementById(id);
+    if (!el || el.textContent === newVal) return;
+
+    el.classList.remove('digit-enter');
+    el.classList.add('digit-exit');
+
+    setTimeout(() => {
+      el.textContent = newVal;
+      el.classList.remove('digit-exit');
+      el.classList.add('digit-enter');
+    }, 220);
+  }
+
+  function updateClock() {
+    const now = new Date();
+
+    // Format Date like macOS Lock Screen: "Thursday, December 10"
+    const dateOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+    document.getElementById('date').textContent = now.toLocaleDateString('en-US', dateOptions);
+
+    // Format Time
+    let hours = now.getHours();
+    if (!use24Hour) {
+      hours = hours % 12 || 12;
+    }
+    const hStr = String(hours).padStart(2, '0');
+    const mStr = String(now.getMinutes()).padStart(2, '0');
+    const sStr = String(now.getSeconds()).padStart(2, '0');
+
+    // Hide leading zero in 12-hour mode just like macOS
+    const h1Slot = document.getElementById('h1').parentElement;
+    if (!use24Hour && hours < 10) {
+      h1Slot.style.display = 'none';
+    } else {
+      h1Slot.style.display = 'inline-block';
+      updateDigit('h1', hStr[0]);
+    }
+
+    updateDigit('h2', hStr[1]);
+    updateDigit('m1', mStr[0]);
+    updateDigit('m2', mStr[1]);
+
+    if (showSeconds) {
+      updateDigit('s1', sStr[0]);
+      updateDigit('s2', sStr[1]);
+    }
+  }
+
+  // Initial render without exit animation
+  (function init() {
+    const now = new Date();
+    let hours = now.getHours();
+    if (!use24Hour) hours = hours % 12 || 12;
+    const hStr = String(hours).padStart(2, '0');
+    const mStr = String(now.getMinutes()).padStart(2, '0');
+    const sStr = String(now.getSeconds()).padStart(2, '0');
+
+    if (!use24Hour && hours < 10) {
+      document.getElementById('h1').parentElement.style.display = 'none';
+    }
+    document.getElementById('h1').textContent = hStr[0];
+    document.getElementById('h2').textContent = hStr[1];
+    document.getElementById('m1').textContent = mStr[0];
+    document.getElementById('m2').textContent = mStr[1];
+    document.getElementById('s1').textContent = sStr[0];
+    document.getElementById('s2').textContent = sStr[1];
+    updateClock();
+  })();
+
+  setInterval(updateClock, 1000);
+</script>
+</body>
+</html>
